@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laboration: Ljudresonans i olika rörtyper</title>
+    <style>
+        body {
+            background-color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #1e293b;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .sim-container {
+            position: relative;
+            width: 100%;
+            max-width: 1100px;
+            background-color: white;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e2e8f0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- Fullscreen styles --- */
+        .sim-container:fullscreen {
+            max-width: none;
+            width: 100vw;
+            height: 100vh;
+            border-radius: 0;
+            border: none;
+            padding: 0;
+        }
+        
+        .sim-container:-webkit-full-screen {
+            max-width: none;
+            width: 100vw;
+            height: 100vh;
+            border-radius: 0;
+            border: none;
+            padding: 0;
+        }
+
+        .fullscreen-btn {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background-color: white;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.375rem;
+            padding: 0.5rem;
+            cursor: pointer;
+            z-index: 50;
+            color: #475569;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .fullscreen-btn:hover {
+            background-color: #f1f5f9;
+            color: #1e293b;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        /* --- Info-panel --- */
+        .info-panel {
+            background-color: #f1f5f9;
+            padding: 1.25rem;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            padding-right: 4rem; /* Make room for fullscreen button */
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .info-item h4 {
+            margin: 0 0 0.25rem 0;
+            color: #2563eb;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+        }
+
+        .formula {
+            font-family: "Times New Roman", Times, serif;
+            font-style: italic;
+            font-weight: bold;
+            display: block;
+            margin-top: 0.25rem;
+        }
+
+        /* --- Topp-panel --- */
+        .controls-top {
+            background-color: #f8fafc;
+            padding: 1.5rem;
+            border-bottom: 1px solid #e2e8f0;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            z-index: 10;
+        }
+
+        .controls-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .label-title {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .value-display {
+            font-family: monospace;
+            font-weight: 700;
+            color: #2563eb;
+            font-size: 1rem;
+        }
+
+        select {
+            padding: 0.5rem;
+            border-radius: 0.375rem;
+            border: 1px solid #cbd5e1;
+            background-color: white;
+            color: #1e293b;
+            font-weight: 600;
+            outline: none;
+            cursor: pointer;
+        }
+
+        select:focus {
+            border-color: #3b82f6;
+        }
+
+        /* --- Main Simulation Body (Grid) --- */
+        .simulation-body {
+            display: grid;
+            grid-template-columns: 2fr 1fr; /* Canvas tar 2/3, Tabell 1/3 */
+            min-height: 450px;
+            flex-grow: 1; /* Allows expansion in fullscreen */
+            height: 100%;
+        }
+
+        @media (max-width: 800px) {
+            .simulation-body {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* --- Canvas Area --- */
+        .canvas-area {
+            position: relative;
+            height: 100%;
+            min-height: 400px;
+            background-color: white;
+            border-right: 1px solid #e2e8f0;
+            overflow: hidden; /* Important for resize */
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* --- Analysis Panel (Right Side) --- */
+        .analysis-panel {
+            background-color: #fff;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            overflow-y: auto;
+            max-height: 100%; /* Fill available height */
+        }
+
+        .resonance-status {
+            min-height: 3rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: #cbd5e1; /* Default grey */
+            background-color: #f8fafc;
+            border-radius: 0.5rem;
+            border: 2px dashed #e2e8f0;
+            padding: 0.5rem;
+            transition: all 0.3s ease;
+            flex-shrink: 0;
+        }
+
+        .resonance-status.active {
+            color: #15803d; /* Green text */
+            background-color: #dcfce7; /* Light green bg */
+            border-color: #22c55e;
+            border-style: solid;
+        }
+
+        /* Table Styles */
+        .freq-table-container {
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            overflow: auto;
+            flex-grow: 1; /* Fill remaining space */
+        }
+
+        .freq-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem; /* Något mindre text för att rymma fler kolumner */
+            text-align: left;
+        }
+
+        .freq-table th {
+            background-color: #f1f5f9;
+            color: #475569;
+            font-weight: 700;
+            padding: 0.5rem;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            position: sticky;
+            top: 0; /* Header-rad 1 (formeln) */
+            z-index: 5;
+        }
+        
+        /* Sticky hantering för dubbla headers kan vara krångligt, vi sätter sticky på thead istället om möjligt, 
+           men här gör vi enklast att bara låta bli sticky på formelraden eller justera top */
+        .freq-table thead tr:nth-child(2) th {
+            top: 33px; /* Justera beroende på höjd av första raden */
+        }
+
+        .freq-table td {
+            padding: 0.5rem;
+            border-top: 1px solid #e2e8f0;
+            color: #334155;
+        }
+
+        .freq-table tr.highlight-row {
+            background-color: #bbf7d0; /* Starkare grön */
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .freq-val {
+            font-family: monospace;
+            font-weight: 700;
+        }
+
+        /* --- Funktionsgenerator --- */
+        .device-box {
+            position: absolute;
+            bottom: 1rem;
+            right: 1rem;
+            width: 260px;
+            background: linear-gradient(to bottom, #334155, #1e293b);
+            border: 1px solid #475569;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+            border-radius: 6px;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            z-index: 20;
+        }
+
+        .device-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .device-title {
+            font-size: 0.65rem;
+            color: #94a3b8;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .led-light {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #7f1d1d;
+            transition: all 0.2s;
+        }
+
+        .led-active {
+            background-color: #22c55e;
+            box-shadow: 0 0 8px #22c55e;
+        }
+
+        .input-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .digital-input {
+            background-color: #0f172a;
+            color: #4ade80;
+            font-family: 'Courier New', monospace;
+            border: 1px solid #334155;
+            text-align: right;
+            border-radius: 0.25rem;
+            padding: 0.25rem 0.5rem;
+            font-size: 1.25rem;
+            font-weight: 700;
+            width: 100%;
+        }
+
+        .unit-label {
+            font-size: 0.75rem;
+            color: #64748b;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 6px;
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+
+        .device-box input[type=range]::-webkit-slider-runnable-track {
+            background: #475569;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            -webkit-appearance: none;
+            margin-top: -5px;
+        }
+
+        .meter-container {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .meter-label {
+            font-size: 0.6rem;
+            color: #64748b;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .meter-bar-bg {
+            flex-grow: 1;
+            background-color: #1e293b;
+            height: 8px;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .meter-fill {
+            height: 100%;
+            background-color: #22c55e;
+            width: 0%;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="sim-container" id="simContainer">
+        <!-- Helskärmsknapp -->
+        <button class="fullscreen-btn" onclick="toggleFullScreen()" title="Växla helskärm">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+            </svg>
+        </button>
+
+        <!-- Info-panel om fysiken -->
+        <div class="info-panel">
+            <strong>Villkor för stående vågor i rör:</strong>
+            <div class="info-grid">
+                <div class="info-item">
+                    <h4>Halvöppet</h4>
+                    En nod (stängt) och en buk (öppet).
+                    <span class="formula">L = n &middot; &lambda;/4 (n=1,3,5...)</span>
+                </div>
+                <div class="info-item">
+                    <h4>Helt öppet</h4>
+                    Bukar i båda ändar.
+                    <span class="formula">L = n &middot; &lambda;/2 (n=1,2,3...)</span>
+                </div>
+                <div class="info-item">
+                    <h4>Helt stängt</h4>
+                    Noder i båda ändar.
+                    <span class="formula">L = n &middot; &lambda;/2 (n=1,2,3...)</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Topp: Fallväljare och Längd -->
+        <div class="controls-top">
+            <div class="controls-group">
+                <span class="label-title">Välj rörtyp</span>
+                <select id="tubeType">
+                    <option value="halfOpen">Halvöppet (Stängt i botten)</option>
+                    <option value="open">Helt öppet (Öppet i båda ändar)</option>
+                    <option value="closed">Helt stängt (Stängt i båda ändar)</option>
+                </select>
+            </div>
+            
+            <div class="controls-group">
+                <div class="label-row">
+                    <span class="label-title">Rörlängd (L)</span>
+                    <span class="value-display"><span id="lenVal">50.0</span> cm</span>
+                </div>
+                <input type="range" id="lenSlider" min="10" max="100" step="5" value="50">
+            </div>
+        </div>
+
+        <!-- Huvudområde med Canvas och Analyspanel -->
+        <div class="simulation-body">
+            <div class="canvas-area">
+                <canvas id="canvas"></canvas>
+
+                <!-- Generator placerad ovanpå canvas -->
+                <div class="device-box">
+                    <div class="device-header">
+                        <span class="device-title">Funktionsgenerator</span>
+                        <div id="signalLed" class="led-light"></div>
+                    </div>
+
+                    <div class="input-group">
+                        <input type="number" id="freqInput" value="440" min="100" max="1500" step="0.1" class="digital-input">
+                        <span class="unit-label">Hz</span>
+                    </div>
+
+                    <input type="range" id="freqSlider" min="100" max="1500" step="1" value="440">
+
+                    <div class="meter-container">
+                        <span class="meter-label">Resonans</span>
+                        <div class="meter-bar-bg">
+                            <div id="amplitudeMeter" class="meter-fill"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="analysis-panel">
+                <div class="label-title" style="text-align: center;">Resonansstatus</div>
+                <div id="resonanceStatus" class="resonance-status">
+                    Ingen resonans
+                </div>
+
+                <div class="label-title" style="margin-top: 1rem;">Möjliga resonanser vid <span id="tableLenVal">50</span> cm</div>
+                <div class="freq-table-container">
+                    <table class="freq-table">
+                        <thead>
+                            <!-- Formel-rad -->
+                            <tr>
+                                <th colspan="4" style="text-align: center; border-bottom: 1px solid #cbd5e1; background-color: #e2e8f0; font-family: 'Times New Roman', serif; font-style: italic; font-size: 0.9rem;">
+                                    v = f &middot; &lambda;
+                                </th>
+                            </tr>
+                            <!-- Kolumn-rubriker -->
+                            <tr>
+                                <th style="top: 33px;">n</th>
+                                <th style="top: 33px;">Namn</th>
+                                <th style="top: 33px;">Frekvens (f)</th>
+                                <th style="top: 33px;">Våglängd (λ)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="freqTableBody">
+                            <!-- Fylls med JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const simContainer = document.getElementById('simContainer');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const tubeTypeSelect = document.getElementById('tubeType');
+        const freqSlider = document.getElementById('freqSlider');
+        const freqInput = document.getElementById('freqInput');
+        const lenSlider = document.getElementById('lenSlider');
+        const lenDisplay = document.getElementById('lenVal');
+        const tableLenDisplay = document.getElementById('tableLenVal');
+        const ampMeter = document.getElementById('amplitudeMeter');
+        const signalLed = document.getElementById('signalLed');
+        const freqTableBody = document.getElementById('freqTableBody');
+        const resonanceStatus = document.getElementById('resonanceStatus');
+
+        // Uppdaterad till 20 grader C
+        const tempC = 20;
+        const soundSpeed = 331.3 * Math.sqrt((tempC + 273.15) / 273.15);
+        
+        let particles = [];
+        const numParticles = 800;
+        let time = 0;
+        let currentResonanceData = [];
+        let lastScrollN = -1; // Håller koll på senast scrollade N för att undvika "hack"
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                simContainer.requestFullscreen().catch(err => {
+                    console.log(`Error attempting to enable full-screen mode: ${err.message} (${err.name})`);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        function initParticles() {
+            particles = [];
+            for (let i = 0; i < numParticles; i++) {
+                particles.push({
+                    xRel: Math.random(), 
+                    yRel: Math.random()
+                });
+            }
+        }
+
+        function resize() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+
+        // --- Logik för tabell och resonansberäkning ---
+
+        function updateTable() {
+            const L = parseFloat(lenSlider.value) / 100; // meter
+            const L_cm = parseFloat(lenSlider.value);
+            const type = tubeTypeSelect.value;
+            freqTableBody.innerHTML = "";
+            currentResonanceData = [];
+
+            let n = 1;
+            while (true) {
+                let lambda_cm = 0;
+                let name = "";
+                let f_approx = 0; 
+
+                if (type === 'halfOpen') {
+                    // Halvöppet: n = 1, 3, 5... (udda)
+                    // L = n * lambda / 4  => lambda = 4L / n
+                    if (n % 2 === 0) { n++; continue; }
+                    lambda_cm = (4 * L_cm) / n;
+                    f_approx = soundSpeed / (lambda_cm / 100);
+                    
+                    if (n === 1) name = "Grundton";
+                    else name = `${(n-1)/2}:a Övertonen`;
+
+                } else {
+                    // Öppet/Stängt: n = 1, 2, 3...
+                    // L = n * lambda / 2 => lambda = 2L / n
+                    lambda_cm = (2 * L_cm) / n;
+                    f_approx = soundSpeed / (lambda_cm / 100);
+                    
+                    if (n === 1) name = "Grundton";
+                    else name = `${n-1}:a Övertonen`;
+                }
+
+                if (f_approx > 1600 && n > 1) break; // Avbryt när frekvensen blir för hög
+                
+                const row = document.createElement('tr');
+                row.dataset.n = n;
+                row.innerHTML = `
+                    <td>${n}</td>
+                    <td>${name}</td>
+                    <td class="freq-val">${f_approx.toFixed(1)} Hz</td>
+                    <td class="freq-val">${lambda_cm.toFixed(1)} cm</td>
+                `;
+                freqTableBody.appendChild(row);
+                currentResonanceData.push({ n, name, rowElement: row });
+                
+                n++;
+            }
+            tableLenDisplay.innerText = lenSlider.value;
+        }
+
+        // Synkronisera slider och input
+        freqSlider.addEventListener('input', () => freqInput.value = freqSlider.value);
+        freqInput.addEventListener('input', () => {
+            let val = parseFloat(freqInput.value);
+            if (!isNaN(val) && val >= 100 && val <= 1500) freqSlider.value = val;
+        });
+
+        // Uppdatera tabell vid ändring av Längd eller Typ
+        lenSlider.addEventListener('input', () => {
+            lenDisplay.innerText = parseFloat(lenSlider.value).toFixed(1);
+            updateTable();
+        });
+        tubeTypeSelect.addEventListener('change', updateTable);
+
+
+        function drawSpeaker(x, centerY, align, vibe) {
+            ctx.fillStyle = "#64748b";
+            ctx.beginPath();
+            if (align === 'right') {
+                const spX = x + 5;
+                ctx.moveTo(spX + 20, centerY - 10);
+                ctx.lineTo(spX + vibe, centerY - 40);
+                ctx.lineTo(spX + vibe, centerY + 40);
+                ctx.lineTo(spX + 20, centerY + 10);
+            } else {
+                const spX = x - 5;
+                ctx.moveTo(spX - 20, centerY - 10);
+                ctx.lineTo(spX - vibe, centerY - 40);
+                ctx.lineTo(spX - vibe, centerY + 40);
+                ctx.lineTo(spX - 20, centerY + 10);
+            }
+            ctx.fill();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            let f = parseFloat(freqInput.value) || 440;
+            const L_cm = parseFloat(lenSlider.value);
+            const L = L_cm / 100;
+            const type = tubeTypeSelect.value;
+            const wavelength = soundSpeed / f;
+            
+            // --- Resonanslogik (Beräkna Quality) ---
+            let resonanceRatio = 0;
+            let quality = 0;
+            let matchedN = 0;
+
+            if (type === 'halfOpen') {
+                resonanceRatio = (4 * L) / wavelength;
+                const nearest = Math.round(resonanceRatio);
+                // Endast udda heltal ger resonans
+                if (nearest % 2 !== 0) {
+                    const diff = Math.abs(resonanceRatio - nearest);
+                    // Quality kurva (0 till 1)
+                    quality = Math.max(0, 1 - diff * 5); 
+                    quality = Math.pow(quality, 3);
+                    matchedN = nearest;
+                }
+            } else {
+                resonanceRatio = (2 * L) / wavelength;
+                const nearest = Math.round(resonanceRatio);
+                const diff = Math.abs(resonanceRatio - nearest);
+                quality = Math.max(0, 1 - diff * 5);
+                quality = Math.pow(quality, 3);
+                matchedN = nearest;
+            }
+
+            // --- UI Uppdateringar (Status & Tabell) ---
+            ampMeter.style.width = (quality * 100) + "%";
+            
+            const isResonant = quality > 0.8; // Tröskelvärde
+            signalLed.className = isResonant ? "led-light led-active" : "led-light";
+
+            if (isResonant) {
+                const match = currentResonanceData.find(d => d.n === matchedN);
+                if (match) {
+                    resonanceStatus.textContent = match.name + "!";
+                    resonanceStatus.classList.add('active');
+                    currentResonanceData.forEach(d => d.rowElement.classList.remove('highlight-row'));
+                    match.rowElement.classList.add('highlight-row');
+                    
+                    // FIX: Scrolla bara om vi bytt N
+                    if (matchedN !== lastScrollN) {
+                        match.rowElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        lastScrollN = matchedN;
+                    }
+                }
+            } else {
+                resonanceStatus.textContent = "Ingen resonans";
+                resonanceStatus.classList.remove('active');
+                currentResonanceData.forEach(d => {
+                    if(d.rowElement) d.rowElement.classList.remove('highlight-row');
+                });
+                lastScrollN = -1; // Återställ när resonansen bryts
+            }
+
+            // --- Layout & Ritning ---
+            const marginX = 80;
+            const tubeH = 100;
+            // Vertikalt centrerad i canvas, även vid resize
+            const startY = (canvas.height - tubeH) / 2;
+            const startX = marginX;
+            const maxPixelWidth = canvas.width - marginX * 2.5;
+            const currentTubeW = L * (maxPixelWidth / 1.0);
+            const endX = startX + currentTubeW;
+
+            // Rör
+            ctx.strokeStyle = "#94a3b8";
+            ctx.lineWidth = 4;
+            ctx.lineCap = "round";
+            
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.lineTo(endX, startY);
+            ctx.moveTo(startX, startY + tubeH);
+            ctx.lineTo(endX, startY + tubeH);
+            
+            if (type === 'halfOpen' || type === 'closed') {
+                ctx.moveTo(startX, startY - 2);
+                ctx.lineTo(startX, startY + tubeH + 2);
+            }
+            if (type === 'closed') {
+                ctx.moveTo(endX, startY - 2);
+                ctx.lineTo(endX, startY + tubeH + 2);
+            }
+            ctx.stroke();
+
+            // Högtalare
+            const phase = Math.sin(time * 0.2);
+            const vibe = phase * (2 + quality * 3);
+            const tubeCenterY = startY + tubeH / 2;
+
+            if (type === 'closed') {
+                drawSpeaker(startX, tubeCenterY, 'left', vibe);
+            } else {
+                drawSpeaker(endX, tubeCenterY, 'right', vibe);
+            }
+
+            // --- PARTIKLAR & VÅG MED MIXAD RÖRELSE ---
+            const k = (2 * Math.PI) / wavelength;
+            const omegaT = time * 0.2;
+
+            // Mixningsparametrar
+            const swAmp = quality * 30; // Resonansförstärkning
+            const twAmp = 2.0 * (1 - quality); // Vandrande våg
+
+            ctx.fillStyle = quality > 0.7 ? "rgba(34, 197, 94, 0.5)" : "rgba(71, 85, 105, 0.3)";
+            particles.forEach(p => {
+                const realX = p.xRel * L;
+
+                // 1. Stående våg-komponent
+                let swComp = 0;
+                if (type === 'halfOpen' || type === 'closed') {
+                    swComp = Math.sin(k * realX) * Math.sin(omegaT);
+                } else {
+                    swComp = Math.cos(k * realX) * Math.sin(omegaT);
+                }
+
+                // 2. Vandrande våg-komponent
+                let twComp = 0;
+                if (type === 'closed') {
+                    twComp = Math.sin(k * realX - omegaT);
+                } else {
+                    twComp = Math.sin(k * (L - realX) - omegaT);
+                }
+
+                // Mixa
+                const totalDisp = (swAmp * swComp) + (twAmp * twComp);
+                const disp = 0.0025 * totalDisp; 
+                
+                const px = startX + (p.xRel * currentTubeW) + (disp * (currentTubeW/L));
+                const py = startY + (p.yRel * tubeH);
+
+                if (px > startX + 2 && px < endX - 2) {
+                    ctx.beginPath();
+                    ctx.arc(px, py, 1.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+
+            // Röd referensvåg
+            ctx.strokeStyle = quality > 0.5 ? "rgba(239, 68, 68, 0.8)" : "rgba(203, 213, 225, 0.5)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i <= currentTubeW; i += 2) {
+                const xRel = i / currentTubeW;
+                const realX = xRel * L;
+                
+                let swComp = 0;
+                if (type === 'halfOpen' || type === 'closed') {
+                    swComp = Math.sin(k * realX) * Math.sin(omegaT);
+                } else {
+                    swComp = Math.cos(k * realX) * Math.sin(omegaT);
+                }
+
+                let twComp = 0;
+                if (type === 'closed') {
+                    twComp = Math.sin(k * realX - omegaT);
+                } else {
+                    twComp = Math.sin(k * (L - realX) - omegaT);
+                }
+
+                const totalDisp = (swAmp * swComp) + (twAmp * twComp);
+                const waveY = (1.5 * totalDisp); 
+                
+                const px = startX + i;
+                const py = startY + tubeH / 2 - waveY;
+                
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+
+            // --- RITA VILLKORET STORT ---
+            if (isResonant) {
+                ctx.save();
+                ctx.fillStyle = "#15803d"; // Mörkgrön
+                ctx.font = "bold 32px sans-serif";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "bottom";
+                
+                let conditionText = "";
+                if (type === 'halfOpen') {
+                    // L = n * lambda / 4
+                    if (matchedN === 1) conditionText = "L = λ / 4";
+                    else conditionText = `L = ${matchedN}λ / 4`;
+                } else {
+                    // L = n * lambda / 2
+                    if (matchedN === 1) conditionText = "L = λ / 2";
+                    else conditionText = `L = ${matchedN}λ / 2`;
+                }
+                
+                ctx.fillText(conditionText, startX + currentTubeW / 2, startY - 20);
+                ctx.restore();
+            }
+
+            time += 1;
+            requestAnimationFrame(draw);
+        }
+
+        window.addEventListener('resize', () => { resize(); initParticles(); });
+        
+        // Initiera
+        resize();
+        initParticles();
+        updateTable();
+        draw();
+    </script>
+</body>
+</html>
